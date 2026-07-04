@@ -31,7 +31,7 @@ error ConstituentGovernor_InvalidParams();
  * `ExcludedAddressRegistry`: once an admin curates which assets belong to an
  * index, that curation becomes a central trust assumption, so it gets a
  * timelocked AND bounded lifecycle. A timelock alone only delays a change; it
- * does not bound what the change can be. Both are enforced here (Section 16).
+ * does not bound what the change can be. Both are enforced here.
  *
  * The privileged actor may propose, but every executed change is checked
  * against on-chain invariants that protect holders, so even a compromised owner
@@ -53,8 +53,8 @@ error ConstituentGovernor_InvalidParams();
  *   on the vault, the rebalancer exits the position through CoW at the
  *   oracle-anchored minimum-out, and the constituent is deleted only once the
  *   position is dust. The stale-feed special case (the asset you must exit is
- *   the one your oracle cannot price) is the quarantine path deferred to
- *   Section 4; such a forced-removed asset sits marked for wind-down until then.
+ *   the one your oracle cannot price) is the quarantine path handled by the
+ *   safety layer; such a forced-removed asset sits marked for wind-down until then.
  */
 contract ConstituentGovernor is Ownable2Step, TimelockedProposals {
     using Math for uint256;

@@ -17,7 +17,7 @@ import { MockSupplyOracle } from "test/mocks/MockSupplyOracle.sol";
 
 /// @notice Basket-funded redemptions: when a redemption exceeds the buffer, the
 /// rebalancer holds back a USDC reserve and sells the basket down to raise it, so
-/// settle can pay a large exit that the buffer alone could not cover (Section 3).
+/// settle can pay a large exit that the buffer alone could not cover.
 contract BasketFundedRedemptionTest is Test {
     uint256 internal constant WAD = 1e18;
     uint48 internal constant HEARTBEAT = 1 days;

@@ -403,7 +403,7 @@ contract IndexVault is ERC4626, Ownable2Step, IERC7540, ReentrancyGuard {
 
     /// @notice Whether the current epoch's pending redemptions exceed the idle
     /// buffer, so the rebalancer must free USDC from the basket before settle can
-    /// pay them. This is a first-class rebalance trigger (Section 3).
+    /// pay them. This is a first-class rebalance trigger.
     function redemptionFundingNeeded() external view returns (bool) {
         return pendingRedeemAssets() > idleAssets();
     }
@@ -520,7 +520,7 @@ contract IndexVault is ERC4626, Ownable2Step, IERC7540, ReentrancyGuard {
     }
 
     /// @dev Restricts membership mutation to the governor, which enforces the
-    /// timelocked, bounded change lifecycle (Section 16). The vault holds the
+    /// timelocked, bounded change lifecycle. The vault holds the
     /// set and applies changes; the governor owns the policy.
     modifier onlyGovernor() {
         if (msg.sender != governor) revert IndexVault_NotGovernor(msg.sender);
@@ -545,7 +545,7 @@ contract IndexVault is ERC4626, Ownable2Step, IERC7540, ReentrancyGuard {
     /// @notice Marks a constituent for wind-down. It stays in the set and in NAV
     /// so its value is never orphaned; the rebalancer zeroes its target and sells
     /// the position to USDC at the oracle-anchored minimum-out. This is the
-    /// "wind-down, not dump" execution path (Section 16.5).
+    /// "wind-down, not dump" execution path.
     function governorBeginWindDown(address token) external onlyGovernor {
         if (!isConstituent[token]) revert IndexVault_NotConstituent(token);
         windingDown[token] = true;
@@ -556,7 +556,7 @@ contract IndexVault is ERC4626, Ownable2Step, IERC7540, ReentrancyGuard {
     /// removal only ever drops a position the vault no longer meaningfully holds.
     /// @dev Reverts while the position still has material value, which also means
     /// a constituent whose feed is dead cannot be finalized here (it cannot be
-    /// priced or wound down): that is the quarantine case deferred to Section 4.
+    /// priced or wound down): that is the quarantine case handled by the safety layer.
     function governorFinalizeRemoval(address token) external onlyGovernor {
         if (!windingDown[token]) revert IndexVault_NotWindingDown(token);
 

@@ -15,7 +15,7 @@ import {
 import { MockERC20 } from "test/mocks/MockERC20.sol";
 import { MockAggregator } from "test/mocks/MockAggregator.sol";
 
-/// @notice Section 4 Slice 1: constituent quarantine and graceful redemption
+/// @notice Constituent quarantine and graceful redemption
 /// degradation. A stale constituent feed degrades NAV (so buffer redemptions
 /// survive) rather than halting the vault, while mints and settlement fail closed.
 contract IndexVaultQuarantineTest is Test {

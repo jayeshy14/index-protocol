@@ -20,7 +20,7 @@ import { MockERC20 } from "test/mocks/MockERC20.sol";
 import { MockAggregator } from "test/mocks/MockAggregator.sol";
 import { MockSupplyOracle } from "test/mocks/MockSupplyOracle.sol";
 
-/// @notice Slice 3 tests for the dual-threshold trigger policy, starting from a
+/// @notice Tests for the dual-threshold trigger policy, starting from a
 /// balanced basket so drift can be dialled into the scheduled and emergency
 /// bands deliberately.
 contract RebalancerTriggerTest is Test {

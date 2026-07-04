@@ -48,8 +48,8 @@ error Rebalancer_BelowMinOut(uint256 buyAmount, uint256 minOut);
  *
  * An epoch freezes the target. `openEpoch` snapshots each constituent's target
  * USD value (weight times NAV at open) and the NAV, so orders validate against a
- * fixed target while the vault's NAV continues to read from actual balances
- * (spec 6.3 and 8.3). This removes the target-drift-during-rebalance problem and
+ * fixed target while the vault's NAV continues to read from actual balances.
+ * This removes the target-drift-during-rebalance problem and
  * keeps `validateOrder` cheap: it reads a stored target rather than recomputing
  * the whole methodology on every solver call.
  *
@@ -174,7 +174,7 @@ contract Rebalancer {
         // A redemption the buffer cannot cover is a first-class trigger: the
         // keeper may open an epoch to free USDC from the basket regardless of
         // drift or cadence, because redemption liveness cannot wait for the
-        // reweight schedule (Section 3). The min-interval floor still applies.
+        // reweight schedule. The min-interval floor still applies.
         bool fundingNeeded = VAULT.redemptionFundingNeeded();
         if (drift < D_LARGE_BPS && !fundingNeeded) {
             // Not an emergency and no funding need: scheduled reweight path,
@@ -199,9 +199,9 @@ contract Rebalancer {
 
         // Snapshot the new target over the FRESH constituents only. A quarantined
         // (stale-feed) constituent cannot be priced, so the methodology cannot
-        // weight it and the rebalancer cannot anchor a minimum-out to sell it
-        // (Section 16.5). It is excluded from the epoch entirely, neither bought
-        // nor sold, and held marked-down (Section 4) until its feed recovers; the
+        // weight it and the rebalancer cannot anchor a minimum-out to sell it.
+        // It is excluded from the epoch entirely, neither bought
+        // nor sold, and held marked-down until its feed recovers; the
         // healthy names rebalance around it instead of the whole epoch halting.
         address[] memory fresh = _freshSubset(VAULT.getConstituents());
         uint256[] memory weights = METHODOLOGY.getWeights(fresh);
@@ -210,7 +210,7 @@ contract Rebalancer {
         // Hold back a USDC reserve for pending redemptions the buffer cannot
         // cover, then weight the constituents over the deployable remainder. This
         // makes the basket overweight relative to its targets, so it is sold to
-        // USDC and the redemption is funded before settle pays it (Section 3).
+        // USDC and the redemption is funded before settle pays it.
         uint256 reserveUsd = VAULT.rebalanceReserveUsd();
         if (reserveUsd > 0) {
             // Selling the basket nets only (1 - slippage) of oracle value, so
@@ -224,7 +224,7 @@ contract Rebalancer {
             address token = fresh[i];
             // A constituent marked for wind-down targets zero, so the whole
             // position becomes overweight and is sold to USDC at the
-            // oracle-anchored minimum-out (Section 16.5, wind-down not dump).
+            // oracle-anchored minimum-out (wind-down, not dump).
             uint256 target = VAULT.windingDown(token) ? 0 : deployableNav.mulDiv(weights[i], WAD, Math.Rounding.Floor);
             targetUsd[token] = target;
             inEpoch[token] = true;
