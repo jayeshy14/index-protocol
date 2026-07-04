@@ -25,7 +25,7 @@ import { MockERC20 } from "test/mocks/MockERC20.sol";
 import { MockAggregator } from "test/mocks/MockAggregator.sol";
 import { MockSupplyOracle } from "test/mocks/MockSupplyOracle.sol";
 
-/// @notice Slice 1 tests for the Rebalancer brain: epoch snapshot, deltas, and
+/// @notice Tests for the Rebalancer brain: epoch snapshot, deltas, and
 /// both-leg order derivation and validation. No settlement wiring yet.
 contract RebalancerTest is Test {
     uint256 internal constant WAD = 1e18;

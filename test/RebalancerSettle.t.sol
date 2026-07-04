@@ -15,7 +15,7 @@ import { MockERC20 } from "test/mocks/MockERC20.sol";
 import { MockAggregator } from "test/mocks/MockAggregator.sol";
 import { MockSupplyOracle } from "test/mocks/MockSupplyOracle.sol";
 
-/// @notice Slice 2 end-to-end: the vault is the CoW order owner and delegates
+/// @notice End-to-end: the vault is the CoW order owner and delegates
 /// validation to the rebalancer, and a mock settle runs both legs so an
 /// off-target basket moves toward target while NAV stays within the value-loss
 /// guard. Proves the full delta to order to settle to closer-to-target loop.

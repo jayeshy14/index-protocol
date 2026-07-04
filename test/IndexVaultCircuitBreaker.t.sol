@@ -11,7 +11,7 @@ import { IndexVault_Paused, IndexVault_NotGuardian, IndexVault_InvalidNavDeviati
 import { MockERC20 } from "test/mocks/MockERC20.sol";
 import { MockAggregator } from "test/mocks/MockAggregator.sol";
 
-/// @notice Section 4 Slice 2: the vault pause / guardian brake and the
+/// @notice The vault pause / guardian brake and the
 /// NAV-per-share circuit breaker (the backstop for a collective mispricing that
 /// passes every per-feed check).
 contract IndexVaultCircuitBreakerTest is Test {

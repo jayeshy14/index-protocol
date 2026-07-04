@@ -14,7 +14,7 @@ import { MockERC20 } from "test/mocks/MockERC20.sol";
 import { MockAggregator } from "test/mocks/MockAggregator.sol";
 import { MockSupplyOracle } from "test/mocks/MockSupplyOracle.sol";
 
-/// @notice Section 4 Slice 3: the rebalancer rebalances around a quarantined
+/// @notice The rebalancer rebalances around a quarantined
 /// constituent (it weights and trades over the fresh subset) instead of the
 /// whole epoch halting when a single feed goes stale.
 contract RebalancerQuarantineTest is Test {

@@ -26,7 +26,7 @@ import { MockAggregator } from "test/mocks/MockAggregator.sol";
 import { MockSupplyOracle } from "test/mocks/MockSupplyOracle.sol";
 import { MockGPv2Settlement } from "test/mocks/MockGPv2Settlement.sol";
 
-/// @notice Section 16 constituent-governance guardrails: timelocked, bounded,
+/// @notice Constituent-governance guardrails: timelocked, bounded,
 /// two-path removal with wind-down execution safety.
 contract ConstituentGovernorTest is Test {
     uint256 internal constant WAD = 1e18;
