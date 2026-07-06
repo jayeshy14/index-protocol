@@ -111,6 +111,15 @@ contract MarketCapMethodology is IMethodology, Ownable2Step {
         return WeightMath.applyFloor(weights, floorWad, capTargetWad);
     }
 
+    /// @inheritdoc IMethodology
+    /// @dev The trigger is the actual-weight ceiling in bps. getWeights caps
+    /// targets to capTargetWad, so the trigger sits at or above the target and
+    /// the gap is the rebalancer's dead-band. capTriggerWad is bounded to WAD by
+    /// setWeightParams, so this never exceeds 10_000.
+    function capTriggerBps() external view returns (uint256) {
+        return capTriggerWad.mulDiv(10_000, WeightMath.WAD, Math.Rounding.Floor);
+    }
+
     /// @notice Sets the cap target, the cap trigger, and the minimum-weight floor.
     /// @dev Methodology-admin lever; sits behind the methodology-admin timelock.
     /// The cap target must be feasible for the constituent set: getWeights reverts

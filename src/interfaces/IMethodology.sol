@@ -14,4 +14,11 @@ interface IMethodology {
     /// (pruned by the minimum-weight floor). MUST revert on bad inputs
     /// (stale price, stale supply) rather than return a degraded weighting.
     function getWeights(address[] calldata tokens) external view returns (uint256[] memory weights);
+
+    /// @notice Actual-weight threshold in bps above which a held constituent
+    /// forces an off-cycle rebalance, or 0 if the methodology has no cap trigger.
+    /// The methodology caps target weights to a lower level and exposes this
+    /// higher threshold so the rebalancer can treat a breach as an emergency,
+    /// which is the Nasdaq-100 hysteresis: cap to the target, trigger higher.
+    function capTriggerBps() external view returns (uint256);
 }

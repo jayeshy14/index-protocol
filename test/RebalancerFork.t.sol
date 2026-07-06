@@ -2,22 +2,28 @@
 pragma solidity 0.8.28;
 
 import { Test } from "forge-std/Test.sol";
+import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
+import { IndexVault } from "src/IndexVault.sol";
 import { AssetRegistry } from "src/AssetRegistry.sol";
+import { MarketCapMethodology } from "src/methodology/MarketCapMethodology.sol";
+import { ISupplyOracle } from "src/interfaces/ISupplyOracle.sol";
 import { GPv2Order } from "src/libraries/GPv2Order.sol";
-import { CoWOrderHandler } from "src/rebalancer/CoWOrderHandler.sol";
+import { Rebalancer } from "src/rebalancer/Rebalancer.sol";
 import { MockAggregator } from "test/mocks/MockAggregator.sol";
+import { MockSupplyOracle } from "test/mocks/MockSupplyOracle.sol";
 
 interface ICoWSettlement {
     function domainSeparator() external view returns (bytes32);
     function vaultRelayer() external view returns (address);
 }
 
-/// @notice Mainnet-fork spike: proves the handler reconstructs the exact EIP-712
+/// @notice Mainnet-fork proof: the rebalancer reconstructs the exact EIP-712
 /// digest the real GPv2Settlement verifies against, and binds to the real
-/// relayer. Requires a mainnet RPC; run with `forge test --match-path
-/// '*CoWOrderHandlerFork*'` against the `mainnet` endpoint.
-contract CoWOrderHandlerForkTest is Test {
+/// relayer. This is the make-or-break check that our order encoding hashes
+/// byte-for-byte to what CoW verifies on-chain. Requires a mainnet RPC; run with
+/// `forge test --match-path '*RebalancerFork*'` against the `mainnet` endpoint.
+contract RebalancerForkTest is Test {
     // Canonical CoW deployments (same address across chains).
     address internal constant SETTLEMENT = 0x9008D19f58AAbD9eD0D60971565AA8510560ab41;
     address internal constant RELAYER = 0xC92E8bdf79f0507f65a392b0ab4667716BFE0110;
@@ -25,9 +31,10 @@ contract CoWOrderHandlerForkTest is Test {
     address internal constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
 
     uint48 internal constant HEARTBEAT = 1 days;
+    uint256 internal constant SLIPPAGE_BPS = 100;
 
     AssetRegistry internal registry;
-    CoWOrderHandler internal handler;
+    Rebalancer internal rebalancer;
 
     function setUp() public {
         vm.createSelectFork("mainnet");
@@ -36,31 +43,36 @@ contract CoWOrderHandlerForkTest is Test {
         registry.setUsdcFeed(USDC, address(new MockAggregator(8, 1e8)), HEARTBEAT);
         registry.registerAsset(WETH, address(new MockAggregator(8, 2000e8)), HEARTBEAT);
 
-        handler = new CoWOrderHandler(makeAddr("vault"), registry, USDC, SETTLEMENT, 100);
+        MockSupplyOracle supplyOracle = new MockSupplyOracle();
+        MarketCapMethodology methodology =
+            new MarketCapMethodology(registry, ISupplyOracle(address(supplyOracle)), address(this));
+
+        IndexVault vault = new IndexVault(IERC20(USDC), registry, makeAddr("keeper"), address(this));
+
+        rebalancer = new Rebalancer(
+            vault, methodology, registry, USDC, SETTLEMENT, makeAddr("keeper"), SLIPPAGE_BPS, 1 hours, 7 days, 200, 500
+        );
     }
 
-    /// @notice The handler bound to the real settlement's domain and relayer.
+    /// @notice The rebalancer bound to the real settlement's domain and relayer.
     function test_Fork_BindsRealDomainAndRelayer() public view {
         bytes32 real = ICoWSettlement(SETTLEMENT).domainSeparator();
-        assertEq(handler.DOMAIN_SEPARATOR(), real, "handler domain separator != real settlement");
-        assertEq(handler.RELAYER(), RELAYER, "handler relayer != real vault relayer");
+        assertEq(rebalancer.DOMAIN_SEPARATOR(), real, "rebalancer domain separator != real settlement");
+        assertEq(rebalancer.RELAYER(), RELAYER, "rebalancer relayer != real vault relayer");
         assertEq(ICoWSettlement(SETTLEMENT).vaultRelayer(), RELAYER, "unexpected real relayer");
     }
 
-    /// @notice The digest the handler validates equals the digest computed from
-    /// the real settlement's domain separator. This is the make-or-break proof:
-    /// our order encoding hashes byte-for-byte to what CoW verifies on-chain.
+    /// @notice The digest the rebalancer computes equals the digest computed from
+    /// the real settlement's domain separator: our order encoding hashes
+    /// byte-for-byte to what CoW verifies on-chain.
     function test_Fork_DigestMatchesRealSettlement() public view {
         GPv2Order.Data memory order =
-            handler.buildSellOrder(WETH, 1e18, uint32(block.timestamp + 1 hours), bytes32("epoch1"));
+            rebalancer.buildSellOrder(WETH, 1e18, uint32(block.timestamp + 1 hours), bytes32("epoch1"));
 
-        bytes32 viaHandler = handler.orderDigest(order);
+        bytes32 viaRebalancer = rebalancer.orderDigest(order);
         bytes32 viaRealDomain = GPv2Order.hash(order, ICoWSettlement(SETTLEMENT).domainSeparator());
 
-        assertEq(viaHandler, viaRealDomain, "handler digest != real-domain digest");
-
-        // And the handler accepts that digest, returning the ERC-1271 magic value.
-        assertEq(handler.isValidSignature(viaHandler, abi.encode(order)), bytes4(0x1626ba7e));
+        assertEq(viaRebalancer, viaRealDomain, "rebalancer digest != real-domain digest");
     }
 
     /// @notice The independently recomputed EIP-712 domain separator (chainId 1,

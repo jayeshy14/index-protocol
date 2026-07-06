@@ -38,6 +38,9 @@ library WeightMath {
      * @notice Normalizes raw scores (for example market caps) into weights
      * summing to at most WAD. Floor rounding keeps the result conservative;
      * the deficit is repaired exactly in the capping stage.
+     * @param raw Raw scores, for example constituent market caps. The sum may be
+     * zero, in which case the function reverts.
+     * @return weights Normalized weights summing to at most WAD.
      */
     function normalize(uint256[] memory raw) internal pure returns (uint256[] memory weights) {
         uint256 n = raw.length;
@@ -61,6 +64,7 @@ library WeightMath {
      * cap, and a fully-pinned set exits through the break.
      * @param weights Weights summing to approximately WAD (floor dust tolerated).
      * @param cap Maximum weight per constituent, in WAD.
+     * @return weights Cap-adjusted weights summing to exactly WAD.
      */
     function applyCap(uint256[] memory weights, uint256 cap) internal pure returns (uint256[] memory) {
         uint256 n = weights.length;

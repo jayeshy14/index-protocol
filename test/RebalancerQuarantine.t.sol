@@ -130,8 +130,12 @@ contract RebalancerQuarantineTest is Test {
         assertFalse(rebalancer.inEpoch(address(wbtc)));
         assertEq(rebalancer.targetUsd(address(wbtc)), 0);
 
+        // The fresh name carries the whole deployable target, which is NAV less
+        // the 5% operating buffer the rebalancer holds back for the sync lane.
         assertTrue(rebalancer.inEpoch(address(weth)));
-        assertEq(rebalancer.targetUsd(address(weth)), rebalancer.epochNavUsd());
+        uint256 nav = rebalancer.epochNavUsd();
+        uint256 bufferUsd = nav * 500 / 10_000;
+        assertEq(rebalancer.targetUsd(address(weth)), nav - bufferUsd);
         assertGt(rebalancer.targetUsd(address(weth)), 0);
     }
 
