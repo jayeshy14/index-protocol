@@ -177,4 +177,50 @@ contract RebalancerTriggerTest is Test {
         vm.expectRevert(abi.encodeWithSelector(Rebalancer_IntervalNotElapsed.selector, block.timestamp + MIN_INTERVAL));
         rebalancer.openEpoch();
     }
+
+    // ========================================================================
+    // Cap-trigger emergency path
+    // ========================================================================
+
+    function test_CapTrigger_PromotesToEmergencyBelowLargeDrift() public {
+        // A real cap: 50% target, 52% trigger. The 2-name basket is cap-feasible
+        // (2 * 50% = 100%), so getWeights does not revert on the open.
+        methodology.setWeightParams(0.5e18, 0.52e18, 1);
+
+        // Push WBTC to ~53% of NAV: past the 52% trigger, but its drift from the
+        // 50% target is only ~312 bps, inside the scheduled band (below D_LARGE).
+        wbtc.mint(address(vault), 0.2e8); // WBTC $170k, WETH $150k, NAV $320k
+        uint256 drift = rebalancer.maxDriftBps();
+        assertGe(drift, D_SMALL_BPS);
+        assertLt(drift, D_LARGE_BPS); // not a drift emergency on its own
+        assertTrue(rebalancer.capTriggerBreached());
+
+        // The cap breach alone makes the open permissionless.
+        vm.prank(anyone);
+        rebalancer.openEpoch();
+        assertEq(rebalancer.epochId(), 1);
+    }
+
+    function test_CapTrigger_NotBreachedStaysKeeperGated() public {
+        // Trigger set above the drifted weight, so the cap is not breached and
+        // the scheduled-band open is still keeper-only.
+        methodology.setWeightParams(0.5e18, 0.55e18, 1);
+
+        wbtc.mint(address(vault), 0.2e8); // ~53% weight, under the 55% trigger
+        uint256 drift = rebalancer.maxDriftBps();
+        assertGe(drift, D_SMALL_BPS);
+        assertLt(drift, D_LARGE_BPS);
+        assertFalse(rebalancer.capTriggerBreached());
+
+        vm.prank(anyone);
+        vm.expectRevert(abi.encodeWithSelector(Rebalancer_NotKeeper.selector, anyone));
+        rebalancer.openEpoch();
+    }
+
+    function test_CapTrigger_DisabledWhenNoCap() public {
+        // The default 50/50 config here uses a WAD trigger (no cap), so the cap
+        // trigger is inert no matter how a name is weighted.
+        wbtc.mint(address(vault), 0.6e8); // heavy overweight
+        assertFalse(rebalancer.capTriggerBreached());
+    }
 }

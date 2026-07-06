@@ -105,24 +105,42 @@ contract RebalancerTest is Test {
     // Epoch snapshot and deltas
     // ========================================================================
 
-    function test_OpenEpoch_SnapshotsTargetsAtWeightTimesNav() public {
+    function test_OpenEpoch_SnapshotsTargetsAtWeightTimesDeployableNav() public {
         _openEpoch();
 
         assertEq(rebalancer.epochId(), 1);
         assertEq(rebalancer.epochNavUsd(), 300_000e8);
-        // 50/50 of $300k = $150k each (8-decimal USD).
-        assertEq(rebalancer.targetUsd(address(wbtc)), 150_000e8);
-        assertEq(rebalancer.targetUsd(address(weth)), 150_000e8);
+        // The rebalancer holds back the 5% operating buffer ($15k), so it weights
+        // over the $285k deployable NAV: 50/50 of $285k = $142.5k each.
+        assertEq(rebalancer.targetUsd(address(wbtc)), 142_500e8);
+        assertEq(rebalancer.targetUsd(address(weth)), 142_500e8);
     }
 
     function test_Deltas_OverAndUnderweight() public {
         _openEpoch();
-        // WBTC is $200k vs $150k target = $50k overweight.
-        assertEq(rebalancer.overweightUsd(address(wbtc)), 50_000e8);
+        // Targets are $142.5k each (50/50 of the $285k deployable NAV).
+        // WBTC is $200k vs $142.5k target = $57.5k overweight.
+        assertEq(rebalancer.overweightUsd(address(wbtc)), 57_500e8);
         assertEq(rebalancer.underweightUsd(address(wbtc)), 0);
-        // WETH is $100k vs $150k target = $50k underweight.
-        assertEq(rebalancer.underweightUsd(address(weth)), 50_000e8);
+        // WETH is $100k vs $142.5k target = $42.5k underweight.
+        assertEq(rebalancer.underweightUsd(address(weth)), 42_500e8);
         assertEq(rebalancer.overweightUsd(address(weth)), 0);
+    }
+
+    function test_OpenEpoch_HoldsBackOperatingBuffer() public {
+        // Targets sum to the deployable NAV, which is NAV less the buffer, so the
+        // rebalance leaves the sync USDC lane funded rather than draining it.
+        _openEpoch();
+        uint256 nav = rebalancer.epochNavUsd();
+        uint256 deployed = rebalancer.targetUsd(address(wbtc)) + rebalancer.targetUsd(address(weth));
+        assertEq(nav - deployed, nav * vault.bufferTargetBps() / 10_000, "held-back buffer wrong");
+
+        // A tighter buffer band deploys more of NAV into the basket on reopen.
+        vault.setBufferBand(100, 200, 800); // 2% target
+        vm.warp(block.timestamp + MIN_INTERVAL);
+        _openEpoch();
+        uint256 deployedTighter = rebalancer.targetUsd(address(wbtc)) + rebalancer.targetUsd(address(weth));
+        assertGt(deployedTighter, deployed, "tighter buffer must deploy more");
     }
 
     function test_OpenEpoch_EmergencyIsPermissionless() public {
@@ -151,7 +169,7 @@ contract RebalancerTest is Test {
 
     function test_SellLeg_ValidWithinBudget() public {
         _openEpoch();
-        // Sell 0.5 WBTC ($50k), exactly the overweight budget.
+        // Sell 0.5 WBTC ($50k), within the $57.5k overweight budget.
         GPv2Order.Data memory order =
             rebalancer.buildSellOrder(address(wbtc), 0.5e8, uint32(block.timestamp + 1 hours), bytes32("e1"));
 
@@ -162,11 +180,11 @@ contract RebalancerTest is Test {
 
     function test_SellLeg_RevertsOnOvershoot() public {
         _openEpoch();
-        // Sell 0.6 WBTC ($60k) exceeds the $50k overweight budget.
+        // Sell 0.6 WBTC ($60k) exceeds the $57.5k overweight budget.
         GPv2Order.Data memory order =
             rebalancer.buildSellOrder(address(wbtc), 0.6e8, uint32(block.timestamp + 1 hours), bytes32("e1"));
 
-        vm.expectRevert(abi.encodeWithSelector(Rebalancer_ExceedsDelta.selector, 60_000e8, 50_000e8));
+        vm.expectRevert(abi.encodeWithSelector(Rebalancer_ExceedsDelta.selector, 60_000e8, 57_500e8));
         rebalancer.validateOrder(order);
     }
 
@@ -186,14 +204,14 @@ contract RebalancerTest is Test {
 
     function test_BuyLeg_ValidWithinBudget() public {
         _openEpoch();
-        // Spend $50k USDC buying WETH, exactly the underweight budget.
+        // Spend $42.5k USDC buying WETH, exactly the underweight budget.
         GPv2Order.Data memory order =
-            rebalancer.buildBuyOrder(address(weth), 50_000e6, uint32(block.timestamp + 1 hours), bytes32("e1"));
+            rebalancer.buildBuyOrder(address(weth), 42_500e6, uint32(block.timestamp + 1 hours), bytes32("e1"));
 
         assertEq(order.sellToken, address(usdc));
         assertEq(order.buyToken, address(weth));
-        // $50k / $5k = 10 WETH, less 1% = 9.9 WETH.
-        assertEq(order.buyAmount, 9.9e18);
+        // $42.5k / $5k = 8.5 WETH, less 1% = 8.415 WETH.
+        assertEq(order.buyAmount, 8.415e18);
         rebalancer.validateOrder(order);
     }
 
@@ -202,7 +220,7 @@ contract RebalancerTest is Test {
         GPv2Order.Data memory order =
             rebalancer.buildBuyOrder(address(weth), 60_000e6, uint32(block.timestamp + 1 hours), bytes32("e1"));
 
-        vm.expectRevert(abi.encodeWithSelector(Rebalancer_ExceedsDelta.selector, 60_000e8, 50_000e8));
+        vm.expectRevert(abi.encodeWithSelector(Rebalancer_ExceedsDelta.selector, 60_000e8, 42_500e8));
         rebalancer.validateOrder(order);
     }
 

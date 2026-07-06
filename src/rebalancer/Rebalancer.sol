@@ -161,22 +161,31 @@ contract Rebalancer {
     // ========================================================================
 
     /// @notice Opens a rebalance epoch, freezing each constituent's target USD
-    /// value at weight times NAV. Two triggers under one anti-churn floor: a
+    /// value at weight times NAV. Triggers under one anti-churn floor: a
     /// scheduled open (keeper, once the cadence has elapsed and drift is at least
-    /// the small gate) or a permissionless emergency open (drift at least the
-    /// large threshold). Nothing reopens within MIN_INTERVAL of the last open.
+    /// the small gate), a permissionless emergency open (drift at least the large
+    /// threshold, or a constituent past the methodology's cap trigger), or a
+    /// keeper-gated funding open when the buffer cannot cover pending redemptions.
+    /// Nothing reopens within MIN_INTERVAL of the last open.
     function openEpoch() external {
         if (epochId != 0 && block.timestamp < epochOpenedAt + MIN_INTERVAL) {
             revert Rebalancer_IntervalNotElapsed(epochOpenedAt + MIN_INTERVAL);
         }
 
         uint256 drift = maxDriftBps();
+        // Two conditions promote an open to a permissionless emergency: drift at
+        // or above the large threshold, or a constituent past the methodology's
+        // cap trigger. The cap breach is a distinct signal from generic drift:
+        // one name has appreciated past its hard weight ceiling and must be
+        // brought back to the cap off-cycle, so anyone may force the epoch
+        // rather than waiting on the keeper's cadence.
+        bool emergency = drift >= D_LARGE_BPS || capTriggerBreached();
         // A redemption the buffer cannot cover is a first-class trigger: the
         // keeper may open an epoch to free USDC from the basket regardless of
         // drift or cadence, because redemption liveness cannot wait for the
         // reweight schedule. The min-interval floor still applies.
         bool fundingNeeded = VAULT.redemptionFundingNeeded();
-        if (drift < D_LARGE_BPS && !fundingNeeded) {
+        if (!emergency && !fundingNeeded) {
             // Not an emergency and no funding need: scheduled reweight path,
             // keeper plus cadence plus small gate.
             if (msg.sender != KEEPER) revert Rebalancer_NotKeeper(msg.sender);
@@ -184,7 +193,7 @@ contract Rebalancer {
                 revert Rebalancer_CadenceNotElapsed(epochOpenedAt + CADENCE);
             }
             if (drift < D_SMALL_BPS) revert Rebalancer_BelowDriftThreshold(drift, D_SMALL_BPS);
-        } else if (fundingNeeded && drift < D_LARGE_BPS) {
+        } else if (fundingNeeded && !emergency) {
             // Funding open below the emergency band is keeper-gated.
             if (msg.sender != KEEPER) revert Rebalancer_NotKeeper(msg.sender);
         }
@@ -218,7 +227,17 @@ contract Rebalancer {
             // would fall a haircut short of the redemption it must fund.
             reserveUsd = reserveUsd.mulDiv(BPS, BPS - MAX_SLIPPAGE_BPS, Math.Rounding.Ceil);
         }
-        uint256 deployableNav = navUsd > reserveUsd ? navUsd - reserveUsd : 0;
+        // Also hold back the vault's target operating buffer, so the rebalance
+        // tops the sync USDC lane back toward bufferTargetBps of NAV instead of
+        // deploying the whole basket and draining it. The redemption reserve
+        // funds outflows already requested and leaves at settle; this buffer is
+        // standing liquidity for the sync lane that must survive the rebalance.
+        // If the basket is under-buffered it is sold down to reach the target; if
+        // over-buffered the excess idle is deployed, so the hold-back pulls the
+        // buffer toward target from either side.
+        uint256 bufferUsd = navUsd.mulDiv(VAULT.bufferTargetBps(), BPS, Math.Rounding.Ceil);
+        uint256 holdbackUsd = reserveUsd + bufferUsd;
+        uint256 deployableNav = navUsd > holdbackUsd ? navUsd - holdbackUsd : 0;
 
         for (uint256 i = 0; i < fresh.length; i++) {
             address token = fresh[i];
@@ -277,6 +296,25 @@ contract Rebalancer {
                 fi++;
             }
         }
+    }
+
+    /// @notice Whether any held, freshly-priced constituent has grown past the
+    /// methodology's cap trigger. This is the Nasdaq-100 hysteresis made real:
+    /// getWeights caps targets to capTargetWad, but a name that appreciates past
+    /// the higher trigger must be brought back to the cap off-cycle rather than
+    /// waiting on the cadence, so a single runaway name cannot dominate the index
+    /// between scheduled reweights. Methodologies with no cap report a zero
+    /// trigger and this is always false. Quarantined names are skipped: they are
+    /// held and cannot be traded until their feed recovers.
+    function capTriggerBreached() public view returns (bool) {
+        uint256 trigBps = METHODOLOGY.capTriggerBps();
+        if (trigBps == 0) return false;
+        (IndexVault.Holding[] memory holdings,,) = VAULT.getHoldings();
+        for (uint256 i = 0; i < holdings.length; i++) {
+            if (VAULT.isQuarantined(holdings[i].token)) continue;
+            if (holdings[i].weightBps > trigBps) return true;
+        }
+        return false;
     }
 
     // ========================================================================
